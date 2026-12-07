@@ -1,10 +1,10 @@
 //! Zero-knowledge mode tests for Dory PCS
 
 use super::*;
-use ark_bn254::{Fq12, Fr, G1Projective, G2Projective};
+use crate::backend::{ArkFr, ArkG1, ArkG2, ArkGT};
+use crate::engine::{Fq12, Fr, G1Projective, G2Projective};
 use ark_ec::pairing::PairingOutput;
 use ark_ff::UniformRand;
-use dory_pcs::backends::arkworks::{ArkFr, ArkG1, ArkG2, ArkGT};
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{create_evaluation_proof, prove, setup, verify, ZK};
 
@@ -13,21 +13,21 @@ fn test_zk_full_workflow() {
     let mut prover_rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(42);
     let max_log_n = 10;
 
-    let (prover_setup, verifier_setup) = setup::<BN254>(max_log_n);
+    let (prover_setup, verifier_setup) = setup::<Curve>(max_log_n);
 
     let poly = random_polynomial(256);
     let nu = 4;
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(8);
     let expected_evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         tier_1,
@@ -43,7 +43,7 @@ fn test_zk_full_workflow() {
     assert_eq!(evaluation, expected_evaluation);
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -65,14 +65,14 @@ fn test_zk_small_polynomial() {
     let sigma = 1;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(2);
     let evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         tier_1,
@@ -86,7 +86,7 @@ fn test_zk_small_polynomial() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -105,21 +105,21 @@ fn test_zk_small_polynomial() {
 #[test]
 fn test_zk_larger_polynomial() {
     let mut prover_rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(42);
-    let (prover_setup, verifier_setup) = setup::<BN254>(12);
+    let (prover_setup, verifier_setup) = setup::<Curve>(12);
 
     let poly = random_polynomial(1024);
     let nu = 5;
     let sigma = 5;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(10);
     let evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         tier_1,
@@ -133,7 +133,7 @@ fn test_zk_larger_polynomial() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -152,7 +152,7 @@ fn test_zk_larger_polynomial() {
 #[test]
 fn test_zk_non_square_matrix() {
     let mut prover_rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(42);
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     // Non-square: nu=3, sigma=4 (8 rows, 16 columns = 128 coefficients)
     let poly = random_polynomial(128);
@@ -160,14 +160,14 @@ fn test_zk_non_square_matrix() {
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(7); // nu + sigma = 7
     let evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         tier_1,
@@ -181,7 +181,7 @@ fn test_zk_non_square_matrix() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -207,7 +207,7 @@ fn test_zk_hidden_evaluation() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(4);
@@ -215,7 +215,7 @@ fn test_zk_hidden_evaluation() {
 
     // Create ZK proof using unified API with ZK mode
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = create_evaluation_proof::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = create_evaluation_proof::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         Some(tier_1),
@@ -232,7 +232,7 @@ fn test_zk_hidden_evaluation() {
     assert!(proof.e2.is_some(), "ZK proof should contain e2");
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -261,7 +261,7 @@ fn test_zk_tampered_e2_rejected() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(4);
@@ -269,7 +269,7 @@ fn test_zk_tampered_e2_rejected() {
 
     let mut prover_transcript = fresh_transcript();
     let (mut proof, _) =
-        create_evaluation_proof::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+        create_evaluation_proof::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
             &poly,
             &point,
             Some(tier_1),
@@ -287,7 +287,7 @@ fn test_zk_tampered_e2_rejected() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -303,21 +303,21 @@ fn test_zk_tampered_e2_rejected() {
 #[test]
 fn test_zk_hidden_evaluation_larger() {
     let mut prover_rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(42);
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     let poly = random_polynomial(256);
     let nu = 4;
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
 
     let point = random_point(8);
     let evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = create_evaluation_proof::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = create_evaluation_proof::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         Some(tier_1),
@@ -331,7 +331,7 @@ fn test_zk_hidden_evaluation_larger() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -357,7 +357,7 @@ fn create_valid_zk_proof_components(
     nu: usize,
     sigma: usize,
 ) -> (
-    VerifierSetup<BN254>,
+    VerifierSetup<Curve>,
     Vec<ArkFr>,
     ArkGT,
     ArkFr,
@@ -370,10 +370,10 @@ fn create_valid_zk_proof_components(
     let point = random_point(nu + sigma);
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
         &poly,
         &point,
         tier_1,
@@ -395,10 +395,10 @@ fn verify_tampered_zk_proof(
     evaluation: ArkFr,
     point: &[ArkFr],
     proof: &DoryProof<ArkG1, ArkG2, ArkGT>,
-    verifier_setup: VerifierSetup<BN254>,
+    verifier_setup: VerifierSetup<Curve>,
 ) -> Result<(), dory_pcs::DoryError> {
     let mut verifier_transcript = fresh_transcript();
-    verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         point,
@@ -1262,14 +1262,14 @@ fn test_zk_seeded_randomness_reproduces_bytes() {
         let run = |commit_seed, proof_seed, internal_commit| {
             let mut commit_rng = StdRng::seed_from_u64(commit_seed);
             let (commitment, rows, blind) = poly
-                .commit::<BN254, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut commit_rng)
+                .commit::<Curve, ZK, TestG1Routines>(nu, sigma, &prover_setup, &mut commit_rng)
                 .unwrap();
             let mut proof_rng = StdRng::seed_from_u64(proof_seed);
             let (proof, evaluation_blind) = if internal_commit {
                 // The internal commitment consumes the first coin from the
                 // same stream used for the explicit commitment above.
                 let mut rng = StdRng::seed_from_u64(commit_seed);
-                create_evaluation_proof::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+                create_evaluation_proof::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
                     &poly,
                     &point,
                     None,
@@ -1282,7 +1282,7 @@ fn test_zk_seeded_randomness_reproduces_bytes() {
                 )
                 .unwrap()
             } else {
-                prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+                prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
                     &poly,
                     &point,
                     rows,
@@ -1295,7 +1295,7 @@ fn test_zk_seeded_randomness_reproduces_bytes() {
                 )
                 .unwrap()
             };
-            verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+            verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
                 commitment,
                 poly.evaluate(&point),
                 &point,

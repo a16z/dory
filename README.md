@@ -25,21 +25,21 @@ Add `dory-pcs` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-dory-pcs = "0.4"
+dory-pcs = "0.5"
 ```
 
 Or with specific features:
 
 ```toml
 [dependencies]
-dory-pcs = { version = "0.4", features = ["backends", "disk-persistence"] }
+dory-pcs = { version = "0.5", features = ["backends", "disk-persistence"] }
 ```
 
 For maximum performance with all optimizations:
 
 ```toml
 [dependencies]
-dory-pcs = { version = "0.4", features = ["backends", "cache", "parallel", "disk-persistence"] }
+dory-pcs = { version = "0.5", features = ["backends", "cache", "parallel", "disk-persistence"] }
 ```
 
 ## Architecture
@@ -66,7 +66,7 @@ dory-pcs = { version = "0.4", features = ["backends", "cache", "parallel", "disk
 
 ### Backend Implementations
 
-- **`backends::arkworks`** - Modular Arkworks backend with BN254 curve (requires `arkworks` feature)
+- **`backends::arkworks`** - Arkworks backend for BN254 and BLS12-381
   - Field wrappers (`ArkFr`)
   - Group wrappers (`ArkG1`, `ArkG2`, `ArkGT`)
   - Polynomial implementation
@@ -250,16 +250,42 @@ cargo doc --features backends --open
 cargo run --example basic_e2e --features backends
 
 # Run benchmark with optimizations
-cargo bench --features backends,cache,parallel
+cargo bench --bench arkworks_proof --features bn254,bls12-381,prepared-cache
 ```
 
 ## Features
 
-- `backends` - Enable concrete backends. Currently supports Arkworks BN254.
-- `cache` - Enable prepared point caching for ~20-30% pairing speedup. Requires `arkworks` and `parallel`.
-- `parallel` - Enable parallelization using Rayon for MSMs and pairings. Works with both `arkworks` backend and enables parallel features in `ark-ec` and `ark-ff`.
-- `zk` - Enable zero-knowledge mode. Adds the `ZK` mode type for generating hiding proofs with blinded protocol messages, sigma proofs, and scalar-product sub-proofs.
-- `disk-persistence` - Enable automatic setup caching to disk. When enabled, `setup()` will load from OS-specific cache directories if available, avoiding regeneration.
+Dory enables no features by default. Select a curve to use the arkworks backend.
+
+| Features | Curves | Additional behavior |
+| --- | --- | --- |
+| `bn254` or `arkworks` | BN254 | In-memory setup |
+| `backends` | BN254 | Setup persistence |
+| `bls12-381` | BLS12-381 | In-memory setup |
+| `bn254,bls12-381` | Both | In-memory setup |
+| `bls12-381,prepared-cache,zk,disk-persistence` | BLS12-381 | Prepared-point caching, parallel routines, zero-knowledge proofs, and setup persistence |
+| `backends,bls12-381,cache,zk` | Both | Prepared-point caching, parallel routines, zero-knowledge proofs, and setup persistence |
+
+Import BN254 types from `dory_pcs::backends::arkworks`. For BLS12-381,
+import `BLS12_381` and its field, group, polynomial, routines, and transcript
+types from `dory_pcs::backends::arkworks::bls12_381`.
+
+- `prepared-cache` enables a prepared-point cache for each selected curve and
+  implies `parallel`. Call that curve's `init_cache` with its setup generators.
+- `cache` is the existing shortcut for `arkworks,prepared-cache`.
+- `parallel` enables Rayon routines and parallel features in arkworks. You can
+  enable it independently of prepared-point caching.
+- `zk` enables hiding commitments and zero-knowledge proofs.
+- `disk-persistence` lets `setup()` reuse a setup from the OS cache directory.
+  BN254 uses `dory_{max_log_n}.urs`. BLS12-381 uses
+  `dory_bls12_381_{max_log_n}.urs`.
+
+Run the BLS12-381 examples with these commands.
+
+```bash
+cargo run --example basic_e2e_bls12_381 --features bls12-381
+cargo run --example zk_e2e_bls12_381 --features bls12-381,zk
+```
 
 ## Project Structure
 
@@ -273,11 +299,11 @@ src/
 │   └── serialization.rs           # Serialization abstractions
 ├── backends/
 │   ├── mod.rs                     # Backend module exports
-│   └── arkworks/                  # Arkworks BN254 backend
+│   └── arkworks/                  # Arkworks backend
 │       ├── mod.rs                 # Module exports
 │       ├── ark_field.rs           # Field wrapper (ArkFr)
 │       ├── ark_group.rs           # Group wrappers (ArkG1, ArkG2, ArkGT)
-│       ├── ark_pairing.rs         # Pairing curve (BN254)
+│       ├── ark_pairing.rs         # Pairing routines
 │       ├── ark_poly.rs            # Polynomial implementation
 │       ├── ark_proof.rs           # Proof type alias and serialization
 │       ├── ark_cache.rs           # Prepared point caching

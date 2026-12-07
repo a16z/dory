@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The `bls12-381` feature adds BLS12-381 to the arkworks backend, including
+  parallel pairings and prepared-point caching. BLS12-381 uses its own prepared
+  cache and writes setup files at `dory_bls12_381_{max_log_n}.urs`.
+- The `bn254` feature selects BN254 directly. The existing `arkworks` and
+  `backends` features still enable BN254. Use `prepared-cache` to enable
+  caching for the selected curves.
+- `PairingCurve::URS_TAG` lets a curve choose its own disk setup file name,
+  `dory_<tag>_{max_log_n}.urs`. It defaults to `None`, which keeps the
+  untagged `dory_{max_log_n}.urs` name that BN254 uses. Each tag must be
+  unique across curves.
+
 ### Changed
 
 - **Breaking:** Proving and polynomial commitment APIs now require a caller-owned
@@ -14,6 +27,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use this RNG. Transparent mode shares the signatures but consumes no coins.
   Field backends must implement `Field::random_with_rng`; `Mode::sample` now
   takes the RNG explicitly.
+- **Breaking:** Unchecked Dory decoding (`Validate::No`) no longer checks curve
+  or subgroup membership of BN254 G1, G2, and GT values, including those in
+  unchecked setup decoding. BLS12-381 follows the same rule. Use checked
+  decoding for inputs that need group validation.
+- **Breaking:** BN254 point decoding, checked or unchecked, rejects
+  non-canonical encodings: nonzero coordinates on points at infinity and
+  incorrect sign flags on uncompressed finite points. The encoder emits the
+  same bytes as before.
+- **Breaking:** `ArkDoryProof` decoding rejects proofs with 64 or more rounds.
+- `save_setup` no longer clears the prepared-point cache. The cache already
+  checks that the caller's points match the points it prepared.
+
+### Security
+
+- On BN254 and BLS12-381, checked arkworks decoding verifies that G1 and G2
+  points are on the curve and in their prime-order subgroups, and that GT
+  values are in the target subgroup. These checks cover compressed and
+  uncompressed values, including all group fields in proofs, nested
+  zero-knowledge messages, and prover and verifier setups, even when decoded
+  as elements of a checked collection.
+- The arkworks proof decoder bounds the round count before allocating memory
+  for round messages.
+
+### Fixed
+
+- Arkworks scalar conversion accepts `i64::MIN` on BN254 and BLS12-381.
 
 ## [0.5.0] - 2026-11-02
 

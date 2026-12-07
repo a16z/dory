@@ -1,16 +1,6 @@
-//! Prepared point cache for BN254 pairing optimization
-//!
-//! This module provides a global cache for prepared G1/G2 points that are reused
-//! across multiple pairing operations. Prepared points skip the affine conversion
-//! and preprocessing steps, providing ~20-30% speedup for repeated pairings.
-//!
-//! The cache remembers the points it prepared. A lookup returns prepared
-//! points only for a prefix of those points, so a stale cache, or one built
-//! from another setup, falls back to preparing the caller's points instead
-//! of pairing against the wrong ones.
-
 use super::ark_group::{ArkG1, ArkG2};
-use ark_bn254::{Bn254, G1Affine, G2Affine};
+use super::engine::{G1Affine, G2Affine};
+use super::Engine;
 use ark_ec::pairing::Pairing;
 use rayon::prelude::*;
 use std::sync::{Arc, RwLock};
@@ -23,8 +13,8 @@ use std::sync::{Arc, RwLock};
 /// points are the ones that were prepared.
 #[derive(Debug, Clone)]
 pub struct PreparedCache {
-    g1_prepared: Vec<<Bn254 as Pairing>::G1Prepared>,
-    g2_prepared: Vec<<Bn254 as Pairing>::G2Prepared>,
+    g1_prepared: Vec<<Engine as Pairing>::G1Prepared>,
+    g2_prepared: Vec<<Engine as Pairing>::G2Prepared>,
     g1: Vec<ArkG1>,
     g2: Vec<ArkG2>,
 }
@@ -45,12 +35,12 @@ impl PreparedCache {
     }
 
     /// The prepared form of `g1`, if `g1` is a prefix of the cached G1 points.
-    pub fn g1_prepared_for(&self, g1: &[ArkG1]) -> Option<&[<Bn254 as Pairing>::G1Prepared]> {
+    pub fn g1_prepared_for(&self, g1: &[ArkG1]) -> Option<&[<Engine as Pairing>::G1Prepared]> {
         is_prefix(&self.g1, g1).then(|| &self.g1_prepared[..g1.len()])
     }
 
     /// The prepared form of `g2`, if `g2` is a prefix of the cached G2 points.
-    pub fn g2_prepared_for(&self, g2: &[ArkG2]) -> Option<&[<Bn254 as Pairing>::G2Prepared]> {
+    pub fn g2_prepared_for(&self, g2: &[ArkG2]) -> Option<&[<Engine as Pairing>::G2Prepared]> {
         is_prefix(&self.g2, g2).then(|| &self.g2_prepared[..g2.len()])
     }
 }
@@ -78,14 +68,7 @@ static CACHE: RwLock<Option<Arc<PreparedCache>>> = RwLock::new(None);
 /// # Panics
 /// Panics if the internal `RwLock` is poisoned.
 ///
-/// # Example
-/// ```ignore
-/// use dory_pcs::backends::arkworks::{init_cache, BN254};
-/// use dory_pcs::setup::ProverSetup;
-///
-/// let setup = ProverSetup::<BN254>::new(max_log_n);
-/// init_cache(&setup.g1_vec, &setup.g2_vec);
-/// ```
+/// Pass the `g1_vec` and `g2_vec` fields of a prover setup for this curve.
 pub fn init_cache(g1_vec: &[ArkG1], g2_vec: &[ArkG2]) {
     // Fast path: check if existing cache is sufficient (read lock only)
     {

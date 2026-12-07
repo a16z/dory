@@ -36,8 +36,10 @@ all-features = true
 default = []
 zk = []
 backends = ["arkworks", "disk-persistence"]
-arkworks = [
-    "dep:ark-bn254",
+arkworks = ["bn254"]
+bn254 = ["arkworks-core", "dep:ark-bn254"]
+bls12-381 = ["arkworks-core", "dep:ark-bls12-381"]
+arkworks-core = [
     "dep:ark-ec",
     "dep:ark-ff",
     "dep:ark-serialize",
@@ -48,7 +50,8 @@ arkworks = [
     "dep:serde",
 ]
 parallel = ["dep:rayon", "ark-ec?/parallel", "ark-ff?/parallel"]
-cache = ["arkworks", "parallel"]
+cache = ["arkworks", "prepared-cache"]
+prepared-cache = ["parallel"]
 disk-persistence = []
 
 [dependencies]
@@ -59,6 +62,7 @@ tracing = "0.1"
 
 # Arkworks backend
 ark-bn254 = { version = "0.5.0", optional = true }
+ark-bls12-381 = { version = "0.5", optional = true }
 ark-ec = { version = "0.5", optional = true }
 ark-ff = { version = "0.5", optional = true }
 ark-serialize = { version = "0.5", optional = true }
@@ -102,10 +106,18 @@ required-features = ["backends", "zk"]
 name = "zk_wrong_point"
 required-features = ["backends", "zk"]
 
+[[example]]
+name = "basic_e2e_bls12_381"
+required-features = ["bls12-381"]
+
+[[example]]
+name = "zk_e2e_bls12_381"
+required-features = ["bls12-381", "zk"]
+
 [[bench]]
 name = "arkworks_proof"
 harness = false
-required-features = ["backends", "cache", "parallel"]
+required-features = ["arkworks-core", "prepared-cache"]
 
 [lints.rust]
 missing_docs = "warn"

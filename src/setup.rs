@@ -194,7 +194,44 @@ impl<E: PairingCurve> ProverSetup<E> {
     }
 }
 
-/// Get the full path to the setup file for a given max_log_n
+#[cfg(all(feature = "disk-persistence", not(target_arch = "wasm32")))]
+fn urs_curve_tag(_curve_name: &str) -> Option<&'static str> {
+    #[cfg(feature = "bls12-381")]
+    {
+        use crate::backends::arkworks::BLS12_381;
+
+        // Compare within this build. TypeId would require a 'static bound on
+        // the public setup API. The type name itself never goes on disk.
+        (_curve_name == std::any::type_name::<BLS12_381>()).then_some(BLS12_381::URS_TAG)
+    }
+    #[cfg(not(feature = "bls12-381"))]
+    {
+        None
+    }
+}
+
+#[cfg(all(
+    feature = "prepared-cache",
+    any(feature = "bn254", feature = "bls12-381"),
+    feature = "disk-persistence",
+    not(target_arch = "wasm32")
+))]
+fn invalidate_setup_cache(curve_name: &str) {
+    if urs_curve_tag(curve_name).is_some() {
+        #[cfg(feature = "bls12-381")]
+        crate::backends::arkworks::bls12_381::invalidate_cache();
+    } else {
+        #[cfg(feature = "bn254")]
+        crate::backends::arkworks::invalidate_cache();
+    }
+}
+
+/// Get the full path to the setup file for a curve and size
+///
+/// BLS12-381 uses `dory_bls12_381_{max_log_n}.urs`. BN254 and all other curve
+/// types share the legacy `dory_{max_log_n}.urs` path for the same size. Writing
+/// an untagged setup to disk also invalidates the BN254 prepared-point cache
+/// when it is enabled.
 ///
 /// Determines the appropriate storage directory based on the OS:
 /// - Linux: `~/.cache/dory/`
@@ -203,7 +240,7 @@ impl<E: PairingCurve> ProverSetup<E> {
 ///
 /// Note: Detects OS at runtime by checking environment variables then chooses XDG cache directory for persistent storage.
 #[cfg(all(feature = "disk-persistence", not(target_arch = "wasm32")))]
-fn get_storage_path(max_log_n: usize) -> Option<PathBuf> {
+fn get_storage_path(max_log_n: usize, curve_name: &str) -> Option<PathBuf> {
     let cache_directory = {
         // Check for Windows first (LOCALAPPDATA is Windows-specific)
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -234,7 +271,11 @@ fn get_storage_path(max_log_n: usize) -> Option<PathBuf> {
 
     cache_directory.map(|mut path| {
         path.push("dory");
-        path.push(format!("dory_{max_log_n}.urs"));
+        let filename = match urs_curve_tag(curve_name) {
+            Some(tag) => format!("dory_{tag}_{max_log_n}.urs"),
+            None => format!("dory_{max_log_n}.urs"),
+        };
+        path.push(filename);
         path
     })
 }
@@ -391,7 +432,8 @@ pub fn save_setup<E: PairingCurve>(
     ProverSetup<E>: DorySerialize,
     VerifierSetup<E>: DorySerialize,
 {
-    let storage_path = get_storage_path(max_log_n).expect("Failed to determine storage directory");
+    let storage_path = get_storage_path(max_log_n, std::any::type_name::<E>())
+        .expect("Failed to determine storage directory");
 
     tracing::info!("Saving setup to {}", storage_path.display());
 
@@ -400,8 +442,11 @@ pub fn save_setup<E: PairingCurve>(
         .unwrap_or_else(|e| panic!("Failed to replace setup file: {e}"));
     sync_parent_dir(&storage_path);
 
-    #[cfg(feature = "cache")]
-    crate::backends::arkworks::invalidate_cache();
+    #[cfg(all(
+        feature = "prepared-cache",
+        any(feature = "bn254", feature = "bls12-381")
+    ))]
+    invalidate_setup_cache(std::any::type_name::<E>());
 
     tracing::info!("Successfully saved setup to disk");
 }
@@ -425,7 +470,8 @@ where
     ProverSetup<E>: DorySerialize,
     VerifierSetup<E>: DorySerialize,
 {
-    let storage_path = get_storage_path(max_log_n).expect("Failed to determine storage directory");
+    let storage_path = get_storage_path(max_log_n, std::any::type_name::<E>())
+        .expect("Failed to determine storage directory");
     let mut temp = write_temp_setup(prover, verifier, &storage_path);
 
     // A hard link publishes the complete file, and fails if the file exists.
@@ -447,8 +493,11 @@ where
     if created {
         sync_parent_dir(&storage_path);
         tracing::info!("Saved setup to {}", storage_path.display());
-        #[cfg(feature = "cache")]
-        crate::backends::arkworks::invalidate_cache();
+        #[cfg(all(
+            feature = "prepared-cache",
+            any(feature = "bn254", feature = "bls12-381")
+        ))]
+        invalidate_setup_cache(std::any::type_name::<E>());
     }
 
     created
@@ -472,9 +521,10 @@ where
     ProverSetup<E>: DoryDeserialize,
     VerifierSetup<E>: DoryDeserialize,
 {
-    let storage_path = get_storage_path(max_log_n).ok_or_else(|| {
-        crate::DoryError::InvalidURS("Failed to determine storage directory".to_string())
-    })?;
+    let storage_path =
+        get_storage_path(max_log_n, std::any::type_name::<E>()).ok_or_else(|| {
+            crate::DoryError::InvalidURS("Failed to determine storage directory".to_string())
+        })?;
 
     if !storage_path.exists() {
         return Err(crate::DoryError::InvalidURS(format!(

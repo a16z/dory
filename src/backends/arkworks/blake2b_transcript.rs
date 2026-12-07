@@ -1,9 +1,6 @@
-//! Blake2b-based Fiat-Shamir transcript for Dory proofs
+// Blake2b-based Fiat-Shamir transcript for Dory proofs
 
-#![allow(missing_docs)]
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::missing_panics_doc)]
-
+use super::{ArkFr, Curve};
 use crate::primitives::arithmetic::{Group, PairingCurve};
 use crate::primitives::serialization::Compress;
 use crate::primitives::transcript::Transcript;
@@ -73,18 +70,14 @@ impl<E: PairingCurve> Blake2bTranscript<E> {
     }
 }
 
-impl Transcript for Blake2bTranscript<crate::backends::arkworks::BN254> {
-    type Curve = crate::backends::arkworks::BN254;
+impl Transcript for Blake2bTranscript<Curve> {
+    type Curve = Curve;
 
     fn append_bytes(&mut self, label: &[u8], bytes: &[u8]) {
         self.append_bytes_impl(label, bytes);
     }
 
-    fn append_field(
-        &mut self,
-        label: &[u8],
-        x: &<<crate::backends::arkworks::BN254 as PairingCurve>::G1 as Group>::Scalar,
-    ) {
+    fn append_field(&mut self, label: &[u8], x: &ArkFr) {
         self.append_field_impl(label, &x.0);
     }
 
@@ -102,8 +95,7 @@ impl Transcript for Blake2bTranscript<crate::backends::arkworks::BN254> {
         self.append_bytes_impl(label, &bytes);
     }
 
-    fn challenge_scalar(&mut self, label: &[u8]) -> crate::backends::arkworks::ArkFr {
-        use crate::backends::arkworks::ArkFr;
+    fn challenge_scalar(&mut self, label: &[u8]) -> ArkFr {
         ArkFr(self.challenge_scalar_impl(label))
     }
 
@@ -115,12 +107,11 @@ impl Transcript for Blake2bTranscript<crate::backends::arkworks::BN254> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backends::arkworks::BN254;
 
     #[test]
     fn transcript_consistency() {
-        let mut t1: Blake2bTranscript<BN254> = Blake2bTranscript::new(b"demo");
-        let mut t2: Blake2bTranscript<BN254> = Blake2bTranscript::new(b"demo");
+        let mut t1: Blake2bTranscript<Curve> = Blake2bTranscript::new(b"demo");
+        let mut t2: Blake2bTranscript<Curve> = Blake2bTranscript::new(b"demo");
 
         // Same sequence of messages => same challenge
         t1.append_bytes(b"m", b"hello");
@@ -134,8 +125,8 @@ mod tests {
 
     #[test]
     fn transcript_different_messages() {
-        let mut t1: Blake2bTranscript<BN254> = Blake2bTranscript::new(b"demo");
-        let mut t2: Blake2bTranscript<BN254> = Blake2bTranscript::new(b"demo");
+        let mut t1: Blake2bTranscript<Curve> = Blake2bTranscript::new(b"demo");
+        let mut t2: Blake2bTranscript<Curve> = Blake2bTranscript::new(b"demo");
 
         t1.append_bytes(b"m", b"hello");
         t2.append_bytes(b"m", b"world");

@@ -14,7 +14,7 @@ fn test_commit_small_polynomial() {
     let sigma = 2;
 
     let result =
-        poly.commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
+        poly.commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
     assert!(result.is_ok());
 
     let (_commitment, row_commitments, _) = result.unwrap();
@@ -31,7 +31,7 @@ fn test_commit_constant_polynomial() {
     let sigma = 2;
 
     let result =
-        poly.commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
+        poly.commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
     assert!(result.is_ok());
 
     let (_commitment, row_commitments, _) = result.unwrap();
@@ -44,17 +44,17 @@ fn test_commit_different_sizes() {
     let setup = test_setup(8);
 
     let poly_4 = random_polynomial(4);
-    let result = poly_4.commit::<BN254, Transparent, TestG1Routines>(1, 1, &setup, &mut prover_rng);
+    let result = poly_4.commit::<Curve, Transparent, TestG1Routines>(1, 1, &setup, &mut prover_rng);
     assert!(result.is_ok());
 
     let poly_16 = random_polynomial(16);
     let result =
-        poly_16.commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng);
+        poly_16.commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng);
     assert!(result.is_ok());
 
     let poly_64 = random_polynomial(64);
     let result =
-        poly_64.commit::<BN254, Transparent, TestG1Routines>(3, 3, &setup, &mut prover_rng);
+        poly_64.commit::<Curve, Transparent, TestG1Routines>(3, 3, &setup, &mut prover_rng);
     assert!(result.is_ok());
 }
 
@@ -68,7 +68,7 @@ fn test_commit_invalid_size() {
     let sigma = 2;
 
     let result =
-        poly.commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
+        poly.commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup, &mut prover_rng);
     assert!(result.is_err());
 }
 
@@ -82,10 +82,10 @@ fn test_commit_deterministic() {
     let poly2 = ArkworksPolynomial::new(coefficients);
 
     let (comm1, _, _) = poly1
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
         .unwrap();
     let (comm2, _, _) = poly2
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
         .unwrap();
 
     assert_eq!(comm1, comm2);
@@ -100,10 +100,10 @@ fn test_commit_different_polynomials() {
     let poly2 = random_polynomial(16);
 
     let (comm1, _, _) = poly1
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
         .unwrap();
     let (comm2, _, _) = poly2
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup, &mut prover_rng)
         .unwrap();
 
     assert_ne!(comm1, comm2);
