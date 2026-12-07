@@ -4,7 +4,6 @@
 //! the `bn254` feature. The `bls12-381` feature provides the corresponding
 //! types in `bls12_381`.
 
-// Each invocation configures the same routines with concrete arkworks types.
 macro_rules! arkworks_curve {
     ($engine:ident, $ark_pairing:ident, $curve:ident, $curve_doc:literal, $check_point_encoding:literal) => {
         use engine::$ark_pairing as Engine;
@@ -42,6 +41,7 @@ arkworks_curve!(ark_bn254, Bn254, BN254, "The BN254 pairing curve.", true);
 macro_rules! curve_pairing {
     ($implement:ident) => {
         $implement!(
+            None,
             "BN254::multi_pair",
             "BN254::multi_pair_g2_setup",
             "BN254::multi_pair_g1_setup",
@@ -51,26 +51,21 @@ macro_rules! curve_pairing {
 }
 
 #[cfg(feature = "bn254")]
+// `ArkFr` has no doc comment; the `Field` trait documents its methods.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_field;
 
 #[cfg(feature = "bn254")]
+// The group and routine wrappers lack docs; Dory's traits document their methods.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_group;
 
 #[cfg(feature = "bn254")]
-#[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_pairing;
 
 #[cfg(feature = "bn254")]
+// `ArkworksPolynomial` and `new`, which panics on a non-power-of-two length, lack docs.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
 #[allow(clippy::missing_panics_doc)]
 mod ark_poly;
 
@@ -84,8 +79,8 @@ mod ark_serde;
 mod ark_setup;
 
 #[cfg(feature = "bn254")]
+// The transcript's helper methods lack docs, including their serialization panics.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
 #[allow(clippy::missing_panics_doc)]
 mod blake2b_transcript;
 

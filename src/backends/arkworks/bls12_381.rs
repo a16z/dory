@@ -11,6 +11,7 @@ arkworks_curve!(
 macro_rules! curve_pairing {
     ($implement:ident) => {
         $implement!(
+            Some("bls12_381"),
             "BLS12_381::multi_pair",
             "BLS12_381::multi_pair_g2_setup",
             "BLS12_381::multi_pair_g1_setup",
@@ -21,29 +22,25 @@ macro_rules! curve_pairing {
 
 // Instantiate the BN254 modules' shared source with BLS12-381 types. The
 // ordinary module declarations in the parent keep that source visible to rustfmt.
+
+// `ArkFr` has no doc comment; the `Field` trait documents its methods.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_field {
     include!("ark_field.rs");
 }
 
+// The group and routine wrappers lack docs; Dory's traits document their methods.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_group {
     include!("ark_group.rs");
 }
 
-#[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
-#[allow(clippy::missing_panics_doc)]
 mod ark_pairing {
     include!("ark_pairing.rs");
 }
 
+// `ArkworksPolynomial` and `new`, which panics on a non-power-of-two length, lack docs.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
 #[allow(clippy::missing_panics_doc)]
 mod ark_poly {
     include!("ark_poly.rs");
@@ -61,8 +58,8 @@ mod ark_setup {
     include!("ark_setup.rs");
 }
 
+// The transcript's helper methods lack docs, including their serialization panics.
 #[allow(missing_docs)]
-#[allow(clippy::missing_errors_doc)]
 #[allow(clippy::missing_panics_doc)]
 mod blake2b_transcript {
     include!("blake2b_transcript.rs");
@@ -90,8 +87,3 @@ pub mod ark_cache {
 }
 
 reexport_curve!();
-
-#[cfg(all(feature = "disk-persistence", not(target_arch = "wasm32")))]
-impl BLS12_381 {
-    pub(crate) const URS_TAG: &str = "bls12_381";
-}

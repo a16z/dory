@@ -159,61 +159,100 @@ bench_curve!(
 mod bn254_large {
     use criterion::{black_box, Criterion};
     use dory_pcs::backends::arkworks::{
-        init_cache, ArkFr, ArkworksPolynomial, Blake2bTranscript, G1Routines, G2Routines, BN254,
+        init_cache, ArkDoryProof, ArkFr, ArkGT, ArkworksPolynomial, ArkworksProverSetup,
+        ArkworksVerifierSetup, Blake2bTranscript, G1Routines, G2Routines, BN254,
     };
     use dory_pcs::mode::Transparent;
     use dory_pcs::primitives::arithmetic::Field;
     use dory_pcs::{prove, setup, verify, Polynomial};
     use rand::{rngs::StdRng, SeedableRng};
+    use std::sync::OnceLock;
 
     const LOG_N: usize = 26;
     const NU: usize = LOG_N / 2;
     const SIGMA: usize = LOG_N - NU;
 
-    pub(super) fn bench(c: &mut Criterion) {
-        let mut rng = StdRng::seed_from_u64(42);
-        // With `disk-persistence`, `setup` reuses the saved 2^26 setup.
-        let (prover, verifier) = setup::<BN254>(LOG_N);
-        init_cache(&prover.g1_vec, &prover.g2_vec);
+    struct LargeFixture {
+        prover: ArkworksProverSetup,
+        verifier: ArkworksVerifierSetup,
+        poly: ArkworksPolynomial,
+        point: Vec<ArkFr>,
+        evaluation: ArkFr,
+        commitment: ArkGT,
+        rows: Vec<dory_pcs::backends::arkworks::ArkG1>,
+        blind: ArkFr,
+        proof: ArkDoryProof,
+    }
 
-        let poly = ArkworksPolynomial::new((0..1 << LOG_N).map(|_| ArkFr::random()).collect());
-        let point: Vec<_> = (0..LOG_N).map(|_| ArkFr::random()).collect();
-        let evaluation = poly.evaluate(&point);
-        let (commitment, rows, blind) = poly
-            .commit::<BN254, Transparent, G1Routines>(NU, SIGMA, &prover, &mut rng)
+    fn fixture() -> &'static LargeFixture {
+        static FIXTURE: OnceLock<LargeFixture> = OnceLock::new();
+        FIXTURE.get_or_init(|| {
+            let mut rng = StdRng::seed_from_u64(42);
+            // With `disk-persistence`, `setup` reuses the saved 2^26 setup.
+            let (prover, verifier) = setup::<BN254>(LOG_N);
+            init_cache(&prover.g1_vec, &prover.g2_vec);
+
+            let poly = ArkworksPolynomial::new((0..1 << LOG_N).map(|_| ArkFr::random()).collect());
+            let point: Vec<_> = (0..LOG_N).map(|_| ArkFr::random()).collect();
+            let evaluation = poly.evaluate(&point);
+            let (commitment, rows, blind) = poly
+                .commit::<BN254, Transparent, G1Routines>(NU, SIGMA, &prover, &mut rng)
+                .unwrap();
+            let (proof, _) = prove::<_, BN254, G1Routines, G2Routines, _, _, Transparent>(
+                &poly,
+                &point,
+                rows.clone(),
+                blind,
+                NU,
+                SIGMA,
+                &prover,
+                &mut Blake2bTranscript::new(b"dory-bench"),
+                &mut rng,
+            )
             .unwrap();
-        let (proof, _) = prove::<_, BN254, G1Routines, G2Routines, _, _, Transparent>(
-            &poly,
-            &point,
-            rows.clone(),
-            blind,
-            NU,
-            SIGMA,
-            &prover,
-            &mut Blake2bTranscript::new(b"dory-bench"),
-            &mut rng,
-        )
-        .unwrap();
+            LargeFixture {
+                prover: ArkworksProverSetup(prover),
+                verifier: ArkworksVerifierSetup(verifier),
+                poly,
+                point,
+                evaluation,
+                commitment,
+                rows,
+                blind,
+                proof,
+            }
+        })
+    }
 
+    pub(super) fn bench(c: &mut Criterion) {
         let mut group = c.benchmark_group("bn254_2^26");
         group.sample_size(10);
         group.bench_function("commit", |b| {
+            let fixture = fixture();
+            let mut rng = StdRng::seed_from_u64(42);
             b.iter(|| {
-                black_box(&poly)
-                    .commit::<BN254, Transparent, G1Routines>(NU, SIGMA, &prover, &mut rng)
+                black_box(&fixture.poly)
+                    .commit::<BN254, Transparent, G1Routines>(
+                        NU,
+                        SIGMA,
+                        &fixture.prover.0,
+                        &mut rng,
+                    )
                     .unwrap()
             });
         });
         group.bench_function("prove", |b| {
+            let fixture = fixture();
+            let mut rng = StdRng::seed_from_u64(42);
             b.iter(|| {
                 prove::<_, BN254, G1Routines, G2Routines, _, _, Transparent>(
-                    black_box(&poly),
-                    black_box(&point),
-                    black_box(rows.clone()),
-                    black_box(blind),
+                    black_box(&fixture.poly),
+                    black_box(&fixture.point),
+                    black_box(fixture.rows.clone()),
+                    black_box(fixture.blind),
                     NU,
                     SIGMA,
-                    black_box(&prover),
+                    black_box(&fixture.prover.0),
                     &mut Blake2bTranscript::new(b"dory-bench"),
                     &mut rng,
                 )
@@ -221,13 +260,14 @@ mod bn254_large {
             });
         });
         group.bench_function("verify", |b| {
+            let fixture = fixture();
             b.iter(|| {
                 verify::<_, BN254, G1Routines, G2Routines, _>(
-                    black_box(commitment),
-                    black_box(evaluation),
-                    black_box(&point),
-                    black_box(&proof),
-                    black_box(verifier.clone()),
+                    black_box(fixture.commitment),
+                    black_box(fixture.evaluation),
+                    black_box(&fixture.point),
+                    black_box(&fixture.proof),
+                    black_box(fixture.verifier.0.clone()),
                     &mut Blake2bTranscript::new(b"dory-bench"),
                 )
                 .unwrap();

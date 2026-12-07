@@ -1,5 +1,3 @@
-// Blake2b-based Fiat-Shamir transcript for Dory proofs
-
 use super::{ArkFr, Curve};
 use crate::primitives::arithmetic::{Group, PairingCurve};
 use crate::primitives::serialization::Compress;

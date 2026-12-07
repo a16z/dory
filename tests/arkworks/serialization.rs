@@ -652,3 +652,91 @@ mod zk_roundtrip {
         );
     }
 }
+
+/// Both point decoders reject an infinity flag with nonzero coordinates, and a
+/// y-sign flag on an uncompressed point, in checked and unchecked modes. The
+/// test root's `noncanonical` module supplies the curve's byte edits.
+#[test]
+fn point_decoders_reject_noncanonical_encodings() {
+    use ark_serialize::{
+        CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Validate,
+    };
+    use dory_pcs::primitives::{
+        arithmetic::Group,
+        serialization::{Compress as DoryCompress, Validate as DoryValidate},
+        DoryDeserialize,
+    };
+    use std::fmt::Debug;
+
+    fn check_point<P>(
+        point: P,
+        compress: Compress,
+        dory_compress: DoryCompress,
+        change: impl FnOnce(&mut [u8]),
+    ) where
+        P: CanonicalSerialize + CanonicalDeserialize + DoryDeserialize + Eq + Debug,
+    {
+        let mut bytes = Vec::new();
+        point.serialize_with_mode(&mut bytes, compress).unwrap();
+        assert_eq!(
+            <P as CanonicalDeserialize>::deserialize_with_mode(&bytes[..], compress, Validate::Yes)
+                .unwrap(),
+            point
+        );
+        assert_eq!(
+            <P as DoryDeserialize>::deserialize_with_mode(
+                &bytes[..],
+                dory_compress,
+                DoryValidate::Yes
+            )
+            .unwrap(),
+            point
+        );
+        change(&mut bytes);
+        for (validate, dory_validate) in [
+            (Validate::Yes, DoryValidate::Yes),
+            (Validate::No, DoryValidate::No),
+        ] {
+            assert!(matches!(
+                <P as CanonicalDeserialize>::deserialize_with_mode(&bytes[..], compress, validate),
+                Err(SerializationError::InvalidData)
+            ));
+            assert!(<P as DoryDeserialize>::deserialize_with_mode(
+                &bytes[..],
+                dory_compress,
+                dory_validate,
+            )
+            .is_err());
+        }
+    }
+
+    for (compress, dory_compress) in [
+        (Compress::Yes, DoryCompress::Yes),
+        (Compress::No, DoryCompress::No),
+    ] {
+        check_point(
+            ArkG1::identity(),
+            compress,
+            dory_compress,
+            crate::noncanonical::set_infinity_coordinate,
+        );
+        check_point(
+            ArkG2::identity(),
+            compress,
+            dory_compress,
+            crate::noncanonical::set_infinity_coordinate,
+        );
+    }
+    check_point(
+        ArkG1::random(),
+        Compress::No,
+        DoryCompress::No,
+        crate::noncanonical::flip_sign,
+    );
+    check_point(
+        ArkG2::random(),
+        Compress::No,
+        DoryCompress::No,
+        crate::noncanonical::flip_sign,
+    );
+}

@@ -1,9 +1,3 @@
-// Arkworks-specific setup wrappers
-//
-// Provides wrapper types for `ProverSetup` and `VerifierSetup` with transparent access.
-// Serialization implementations via `CanonicalSerialize` and `CanonicalDeserialize`
-// are in the `ark_serde` module.
-
 use crate::setup::{ProverSetup, VerifierSetup};
 use std::ops::{Deref, DerefMut};
 
@@ -54,14 +48,14 @@ impl ArkworksProverSetup {
         ArkworksVerifierSetup(self.0.to_verifier_setup())
     }
 
-    /// Unwrap into inner the curve-specific `ProverSetup`
+    /// Unwrap into the inner `ProverSetup`
     pub fn into_inner(self) -> ProverSetup<Curve> {
         self.0
     }
 }
 
 impl ArkworksVerifierSetup {
-    /// Unwrap into inner the curve-specific `VerifierSetup`
+    /// Unwrap into the inner `VerifierSetup`
     pub fn into_inner(self) -> VerifierSetup<Curve> {
         self.0
     }

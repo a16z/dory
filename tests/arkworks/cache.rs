@@ -26,8 +26,8 @@ fn random_points(n: usize) -> (Vec<ArkG1>, Vec<ArkG2>) {
 }
 
 /// Fills the cache with `g1`/`g2` and returns a snapshot of it. Other tests
-/// in this binary may invalidate the cache concurrently (for example through
-/// `setup()`), so retry until the snapshot is ours.
+/// in this binary may replace or invalidate the cache concurrently, so retry
+/// until the snapshot is ours.
 #[cfg(feature = "prepared-cache")]
 fn cache_of(g1: &[ArkG1], g2: &[ArkG2]) -> std::sync::Arc<ark_cache::PreparedCache> {
     loop {
@@ -254,6 +254,24 @@ fn reinit_with_other_points_replaces() {
     assert!(cache.g2_prepared_for(&small_g2).is_some());
     assert!(cache.g1_prepared_for(&large_g1).is_none());
     assert!(cache.g2_prepared_for(&large_g2).is_none());
+}
+
+/// Saving a setup to disk leaves the prepared-point cache in place.
+#[cfg(all(feature = "prepared-cache", feature = "disk-persistence"))]
+#[test]
+fn save_setup_keeps_prepared_cache() {
+    if !super::in_isolated_test(concat!(module_path!(), "::save_setup_keeps_prepared_cache")) {
+        return;
+    }
+    let prover = super::test_setup(4);
+    let verifier = prover.to_verifier_setup();
+    ark_cache::init_cache(&prover.g1_vec, &prover.g2_vec);
+
+    dory_pcs::setup::save_setup::<Curve>(&prover, &verifier, 4);
+
+    let cache = ark_cache::get_prepared_cache().unwrap();
+    assert!(cache.g1_prepared_for(&prover.g1_vec).is_some());
+    assert!(cache.g2_prepared_for(&prover.g2_vec).is_some());
 }
 
 /// A proof verifies after the cache was filled with another setup's points.

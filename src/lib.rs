@@ -149,7 +149,8 @@ pub use setup::{ProverSetup, VerifierSetup};
 /// where ν + σ = max_log_n and ν ≤ σ (flexible matrix layouts including square and non-square).
 ///
 /// With `disk-persistence`, BN254 uses `dory_{max_log_n}.urs` and BLS12-381 uses
-/// `dory_bls12_381_{max_log_n}.urs`. The directory depends on the OS.
+/// `dory_bls12_381_{max_log_n}.urs`. A curve whose [`PairingCurve::URS_TAG`] is
+/// `Some(tag)` uses `dory_{tag}_{max_log_n}.urs`. The directory depends on the OS.
 ///
 /// - Linux uses `~/.cache/dory/`.
 /// - macOS uses `~/Library/Caches/dory/`.

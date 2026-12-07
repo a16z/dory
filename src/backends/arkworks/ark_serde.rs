@@ -1,5 +1,3 @@
-// Manual implementations of Dory serialization traits for arkworks wrapper types
-
 use super::{ArkFr, ArkG1, ArkG2, ArkGT};
 use crate::primitives::serialization::{Compress, SerializationError, Valid, Validate};
 use crate::primitives::{DoryDeserialize, DorySerialize};
@@ -114,58 +112,6 @@ fn deserialize_dory_group<T: CanonicalDeserialize>(
     };
     T::deserialize_with_mode(reader, compress, validate)
         .map_err(|e| SerializationError::InvalidData(format!("{e}")))
-}
-
-#[cfg(test)]
-mod point_decoder_tests {
-    use super::*;
-
-    const ON_CURVE: u8 = 1;
-    const PASSES_SUBGROUP_TEST: u8 = 2;
-
-    #[derive(Default, CanonicalSerialize)]
-    struct MockPoint(u8);
-
-    impl ArkValid for MockPoint {
-        fn check(&self) -> Result<(), ArkSerializationError> {
-            if self.0 == ON_CURVE | PASSES_SUBGROUP_TEST {
-                Ok(())
-            } else {
-                Err(ArkSerializationError::InvalidData)
-            }
-        }
-    }
-
-    impl CanonicalDeserialize for MockPoint {
-        fn deserialize_with_mode<R: Read>(
-            reader: R,
-            compress: ArkCompress,
-            validate: ArkValidate,
-        ) -> Result<Self, ArkSerializationError> {
-            // Model a decoder whose subgroup test assumes curve membership.
-            let flags =
-                <u8 as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)?;
-            if matches!(validate, ArkValidate::Yes) && flags & PASSES_SUBGROUP_TEST == 0 {
-                return Err(ArkSerializationError::InvalidData);
-            }
-            Ok(Self(flags))
-        }
-    }
-
-    #[test]
-    fn checked_decoder_runs_full_validation_after_parsing() {
-        for compress in [ArkCompress::Yes, ArkCompress::No] {
-            let bytes = &[PASSES_SUBGROUP_TEST][..];
-            assert!(MockPoint::deserialize_with_mode(bytes, compress, ArkValidate::Yes).is_ok());
-            assert!(deserialize_point::<MockPoint>(bytes, compress, ArkValidate::No).is_ok());
-            assert!(matches!(
-                deserialize_point::<MockPoint>(bytes, compress, ArkValidate::Yes),
-                Err(ArkSerializationError::InvalidData)
-            ));
-            let bytes = &[ON_CURVE | PASSES_SUBGROUP_TEST][..];
-            assert!(deserialize_point::<MockPoint>(bytes, compress, ArkValidate::Yes).is_ok());
-        }
-    }
 }
 
 macro_rules! impl_point_deserialize {
@@ -405,17 +351,37 @@ mod opt_serde {
 
 impl ArkValid for ArkDoryProof {
     fn check(&self) -> Result<(), ArkSerializationError> {
-        ArkValid::check(&self.vmv_message)?;
-        ArkValid::check(&self.first_messages)?;
-        ArkValid::check(&self.second_messages)?;
-        ArkValid::check(&self.final_message)?;
+        // Name every field so that a new field fails to compile until it is
+        // checked here.
+        let crate::proof::DoryProof {
+            vmv_message,
+            first_messages,
+            second_messages,
+            final_message,
+            nu: _,
+            sigma: _,
+            #[cfg(feature = "zk")]
+            e2,
+            #[cfg(feature = "zk")]
+            y_com,
+            #[cfg(feature = "zk")]
+            sigma1_proof,
+            #[cfg(feature = "zk")]
+            sigma2_proof,
+            #[cfg(feature = "zk")]
+            scalar_product_proof,
+        } = self;
+        ArkValid::check(vmv_message)?;
+        ArkValid::check(first_messages)?;
+        ArkValid::check(second_messages)?;
+        ArkValid::check(final_message)?;
         #[cfg(feature = "zk")]
         {
-            ArkValid::check(&self.e2)?;
-            ArkValid::check(&self.y_com)?;
-            ArkValid::check(&self.sigma1_proof)?;
-            ArkValid::check(&self.sigma2_proof)?;
-            ArkValid::check(&self.scalar_product_proof)?;
+            ArkValid::check(e2)?;
+            ArkValid::check(y_com)?;
+            ArkValid::check(sigma1_proof)?;
+            ArkValid::check(sigma2_proof)?;
+            ArkValid::check(scalar_product_proof)?;
         }
         Ok(())
     }
@@ -560,12 +526,20 @@ use super::{ArkworksProverSetup, ArkworksVerifierSetup};
 
 impl ArkValid for ArkworksProverSetup {
     fn check(&self) -> Result<(), ArkSerializationError> {
-        let setup = &self.0;
-        ArkValid::check(&setup.g1_vec)?;
-        ArkValid::check(&setup.g2_vec)?;
-        ArkValid::check(&setup.h1)?;
-        ArkValid::check(&setup.h2)?;
-        ArkValid::check(&setup.ht)
+        // Name every field so that a new field fails to compile until it is
+        // checked here.
+        let ProverSetup {
+            g1_vec,
+            g2_vec,
+            h1,
+            h2,
+            ht,
+        } = &self.0;
+        ArkValid::check(g1_vec)?;
+        ArkValid::check(g2_vec)?;
+        ArkValid::check(h1)?;
+        ArkValid::check(h2)?;
+        ArkValid::check(ht)
     }
 }
 
@@ -619,17 +593,31 @@ impl CanonicalDeserialize for ArkworksProverSetup {
 
 impl ArkValid for ArkworksVerifierSetup {
     fn check(&self) -> Result<(), ArkSerializationError> {
-        let setup = &self.0;
-        ArkValid::check(&setup.delta_1l)?;
-        ArkValid::check(&setup.delta_1r)?;
-        ArkValid::check(&setup.delta_2l)?;
-        ArkValid::check(&setup.delta_2r)?;
-        ArkValid::check(&setup.chi)?;
-        ArkValid::check(&setup.g1_0)?;
-        ArkValid::check(&setup.g2_0)?;
-        ArkValid::check(&setup.h1)?;
-        ArkValid::check(&setup.h2)?;
-        ArkValid::check(&setup.ht)
+        // Name every field so that a new field fails to compile until it is
+        // checked here.
+        let VerifierSetup {
+            delta_1l,
+            delta_1r,
+            delta_2l,
+            delta_2r,
+            chi,
+            g1_0,
+            g2_0,
+            h1,
+            h2,
+            ht,
+            max_log_n: _,
+        } = &self.0;
+        ArkValid::check(delta_1l)?;
+        ArkValid::check(delta_1r)?;
+        ArkValid::check(delta_2l)?;
+        ArkValid::check(delta_2r)?;
+        ArkValid::check(chi)?;
+        ArkValid::check(g1_0)?;
+        ArkValid::check(g2_0)?;
+        ArkValid::check(h1)?;
+        ArkValid::check(h2)?;
+        ArkValid::check(ht)
     }
 }
 

@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `backends` features still enable BN254. Use `prepared-cache` to enable
   caching for the selected curves.
 - `PairingCurve::URS_TAG` lets a curve choose its own disk setup file name,
-  `dory_<tag>_{max_log_n}.urs`. It defaults to `None`, which keeps the
+  `dory_{tag}_{max_log_n}.urs`. It defaults to `None`, which keeps the
   untagged `dory_{max_log_n}.urs` name that BN254 uses. Each tag must be
   unique across curves.
 
@@ -36,8 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   incorrect sign flags on uncompressed finite points. The encoder emits the
   same bytes as before.
 - **Breaking:** `ArkDoryProof` decoding rejects proofs with 64 or more rounds.
-- `save_setup` no longer clears the prepared-point cache. The cache already
-  checks that the caller's points match the points it prepared.
+- Saving a setup to disk, through `save_setup` or `setup`, no longer clears
+  the prepared-point cache. Since 0.5.0, the cache serves only the points it
+  prepared, so a stale cache cannot give wrong pairings.
 
 ### Security
 

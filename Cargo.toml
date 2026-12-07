@@ -37,9 +37,19 @@ default = []
 zk = []
 backends = ["arkworks", "disk-persistence"]
 arkworks = ["bn254"]
-bn254 = ["arkworks-core", "dep:ark-bn254"]
-bls12-381 = ["arkworks-core", "dep:ark-bls12-381"]
-arkworks-core = [
+bn254 = [
+    "dep:ark-bn254",
+    "dep:ark-ec",
+    "dep:ark-ff",
+    "dep:ark-serialize",
+    "dep:ark-std",
+    "dep:blake2",
+    "dep:digest",
+    "dep:bincode",
+    "dep:serde",
+]
+bls12-381 = [
+    "dep:ark-bls12-381",
     "dep:ark-ec",
     "dep:ark-ff",
     "dep:ark-serialize",
@@ -117,7 +127,7 @@ required-features = ["bls12-381", "zk"]
 [[bench]]
 name = "arkworks_proof"
 harness = false
-required-features = ["arkworks-core", "prepared-cache"]
+required-features = ["prepared-cache"]
 
 [lints.rust]
 missing_docs = "warn"

@@ -1,5 +1,3 @@
-// Arkworks pairing implementation with optimizations
-
 use super::ark_field::ArkFr;
 use super::ark_group::{gt_multi_exp, ArkG1, ArkG2, ArkGT};
 use super::Engine;
@@ -348,11 +346,19 @@ mod pairing_helpers {
 }
 
 macro_rules! impl_pairing {
-    ($multi_pair:literal, $g2_setup:literal, $g1_setup:literal, $gt_msm:literal) => {
+    (
+        $urs_tag:expr,
+        $multi_pair:literal,
+        $g2_setup:literal,
+        $g1_setup:literal,
+        $gt_msm:literal
+    ) => {
         impl PairingCurve for Curve {
             type G1 = ArkG1;
             type G2 = ArkG2;
             type GT = ArkGT;
+
+            const URS_TAG: Option<&'static str> = $urs_tag;
 
             fn pair(p: &Self::G1, q: &Self::G2) -> Self::GT {
                 ArkGT(Engine::pairing(p.0, q.0))

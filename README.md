@@ -251,6 +251,9 @@ cargo run --example basic_e2e --features backends
 
 # Run benchmark with optimizations
 cargo bench --bench arkworks_proof --features bn254,bls12-381,prepared-cache
+
+# Skip the BN254 benchmark at 2^26 coefficients
+cargo bench --bench arkworks_proof --features bn254,bls12-381,prepared-cache -- 'bn254/|bls12_381/'
 ```
 
 ## Features
@@ -278,7 +281,9 @@ types from `dory_pcs::backends::arkworks::bls12_381`.
 - `zk` enables hiding commitments and zero-knowledge proofs.
 - `disk-persistence` lets `setup()` reuse a setup from the OS cache directory.
   BN254 uses `dory_{max_log_n}.urs`. BLS12-381 uses
-  `dory_bls12_381_{max_log_n}.urs`.
+  `dory_bls12_381_{max_log_n}.urs`. Another `PairingCurve` implementation
+  uses `dory_{tag}_{max_log_n}.urs` when it sets `URS_TAG` to `Some(tag)`,
+  and shares BN254's file name otherwise.
 
 Run the BLS12-381 examples with these commands.
 

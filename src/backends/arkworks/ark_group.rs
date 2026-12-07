@@ -1,5 +1,3 @@
-// Group implementations for an arkworks curve (G1, G2, GT)
-
 use super::ark_field::ArkFr;
 use super::engine::{Fq12, Fr, G1Affine, G1Projective, G2Affine, G2Projective};
 use super::Engine;

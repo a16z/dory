@@ -1,8 +1,3 @@
-// Arkworks backend proof type
-//
-// Type alias for Dory proofs using arkworks group types.
-// Serialization implementations are in ark_serde.rs.
-
 use super::{ArkG1, ArkG2, ArkGT};
 use crate::proof::DoryProof;
 
