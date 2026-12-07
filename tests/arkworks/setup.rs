@@ -59,7 +59,10 @@ fn test_setup_consistency() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_disk_persistence() {
-    use dory_pcs::backends::arkworks::BN254;
+    if !super::in_isolated_test(concat!(module_path!(), "::test_setup_disk_persistence")) {
+        return;
+    }
+    use crate::Curve;
     use dory_pcs::setup::{load_setup, save_setup};
 
     let max_log_n = 10;
@@ -67,9 +70,9 @@ fn test_setup_disk_persistence() {
     let prover = test_setup(max_log_n);
     let verifier = prover.to_verifier_setup();
 
-    save_setup::<BN254>(&prover, &verifier, max_log_n);
+    save_setup::<Curve>(&prover, &verifier, max_log_n);
 
-    let loaded = load_setup::<BN254>(max_log_n);
+    let loaded = load_setup::<Curve>(max_log_n);
     assert!(loaded.is_ok(), "Failed to load setup from disk");
 
     let (loaded_prover, loaded_verifier) = loaded.unwrap();
@@ -91,14 +94,17 @@ fn test_setup_disk_persistence() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_function_uses_disk() {
-    use dory_pcs::backends::arkworks::BN254;
+    if !super::in_isolated_test(concat!(module_path!(), "::test_setup_function_uses_disk")) {
+        return;
+    }
+    use crate::Curve;
     use dory_pcs::{generate_urs, setup};
 
     let max_log_n = 11;
 
-    let (prover1, verifier1) = generate_urs::<BN254>(max_log_n);
+    let (prover1, verifier1) = generate_urs::<Curve>(max_log_n);
 
-    let (prover2, verifier2) = setup::<BN254>(max_log_n);
+    let (prover2, verifier2) = setup::<Curve>(max_log_n);
 
     assert_eq!(prover1.g1_vec[0], prover2.g1_vec[0]);
     assert_eq!(prover1.g2_vec[0], prover2.g2_vec[0]);
@@ -107,8 +113,8 @@ fn test_setup_function_uses_disk() {
 
 #[test]
 fn test_arkworks_setup_canonical_serialization() {
+    use crate::backend::{ArkworksProverSetup, ArkworksVerifierSetup};
     use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
-    use dory_pcs::backends::arkworks::{ArkworksProverSetup, ArkworksVerifierSetup};
 
     let max_log_n = 6;
 
@@ -145,51 +151,19 @@ fn test_arkworks_setup_canonical_serialization() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_arkworks_setup_new_from_urs() {
-    use dory_pcs::backends::arkworks::ArkworksProverSetup;
-    use dory_pcs::{backends::arkworks::BN254, generate_urs};
+    if !super::in_isolated_test(concat!(
+        module_path!(),
+        "::test_arkworks_setup_new_from_urs"
+    )) {
+        return;
+    }
+    use crate::backend::ArkworksProverSetup;
+    use crate::Curve;
+    use dory_pcs::generate_urs;
 
     let max_log_n = 14;
 
-    // Clean up any existing cache file first
-    let cache_directory = {
-        // Check for Windows first (LOCALAPPDATA is Windows-specific)
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            Some(std::path::PathBuf::from(local_app_data))
-        } else if let Ok(home) = std::env::var("HOME") {
-            let mut path = std::path::PathBuf::from(&home);
-
-            // Check if Library/Caches exists (macOS indicator)
-            let macos_cache = {
-                let mut test_path = std::path::PathBuf::from(&home);
-                test_path.push("Library");
-                test_path.push("Caches");
-                test_path.exists()
-            };
-
-            if macos_cache {
-                path.push("Library");
-                path.push("Caches");
-            } else {
-                // Linux and other Unix-like systems
-                path.push(".cache");
-            }
-            Some(path)
-        } else {
-            None
-        }
-    };
-
-    let cache_file = cache_directory.map(|mut path| {
-        path.push("dory");
-        path.push(format!("dory_{max_log_n}.urs"));
-        path
-    });
-
-    if let Some(cache_file) = cache_file {
-        let _ = std::fs::remove_file(&cache_file);
-    }
-
-    let (prover1, _) = generate_urs::<BN254>(max_log_n);
+    let (prover1, _) = generate_urs::<Curve>(max_log_n);
 
     let prover2 = ArkworksProverSetup::new_from_urs(max_log_n);
 

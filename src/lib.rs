@@ -33,7 +33,7 @@
 //!
 //! ### Backend Implementations
 //! - `backends` - Concrete backend implementations (available with feature flags)
-//!   - `backends::arkworks` - Arkworks backend with BN254 curve (requires `arkworks` feature)
+//!   - `backends::arkworks` - Arkworks backend for BN254 and BLS12-381
 //!
 //! ## Usage
 //!
@@ -86,15 +86,27 @@
 //! - `homomorphic.rs` - Homomorphic combination of multiple polynomials
 //! - `non_square.rs` - Non-square matrix layout (nu < sigma)
 //! - `zk_e2e.rs` - Zero-knowledge proof workflow (requires `zk` feature)
+//! - `basic_e2e_bls12_381.rs` and `zk_e2e_bls12_381.rs` - The same workflows on BLS12-381
 //! - `zk_statistical.rs` - Chi-squared uniformity and witness-independence tests (requires `zk` feature)
 //!
 //! ## Feature Flags
 //!
-//! - `backends` - Enable concrete backends (currently Arkworks BN254, includes `disk-persistence`)
-//! - `cache` - Enable prepared point caching (~20-30% speedup, requires `parallel`)
-//! - `zk` - Enable zero-knowledge mode with hiding commitments and proofs
-//! - `parallel` - Enable Rayon parallelization for MSMs and pairings
-//! - `disk-persistence` - Enable automatic setup caching to disk
+//! Dory enables no features by default.
+//!
+//! | Features | Curves | Additional behavior |
+//! | --- | --- | --- |
+//! | `bn254` or `arkworks` | BN254 | In-memory setup |
+//! | `backends` | BN254 | Setup persistence |
+//! | `bls12-381` | BLS12-381 | In-memory setup |
+//! | `bn254,bls12-381` | Both | In-memory setup |
+//! | `bls12-381,prepared-cache,zk,disk-persistence` | BLS12-381 | Prepared-point caching, parallel routines, zero-knowledge proofs, and setup persistence |
+//! | `backends,bls12-381,cache,zk` | Both | Prepared-point caching, parallel routines, zero-knowledge proofs, and setup persistence |
+//!
+//! Import BN254 types from `backends::arkworks` and BLS12-381 types from
+//! `backends::arkworks::bls12_381`. Each curve exports its own `init_cache`
+//! with `prepared-cache`, which also enables `parallel`. The existing
+//! `cache` feature enables `arkworks,prepared-cache`. You can enable
+//! `parallel`, `zk`, and `disk-persistence` independently.
 
 /// Error types for Dory PCS operations
 pub mod error;
@@ -106,7 +118,7 @@ pub mod proof;
 pub mod reduce_and_fold;
 pub mod setup;
 
-#[cfg(feature = "arkworks")]
+#[cfg(any(feature = "bn254", feature = "bls12-381"))]
 pub mod backends;
 
 pub use error::DoryError;
@@ -136,10 +148,13 @@ pub use setup::{ProverSetup, VerifierSetup};
 /// Supports polynomials up to 2^max_log_n coefficients arranged as 2^ν × 2^σ matrices
 /// where ν + σ = max_log_n and ν ≤ σ (flexible matrix layouts including square and non-square).
 ///
-/// Setup file location (OS-dependent):
-/// - Linux: `~/.cache/dory/dory_{max_log_n}.urs`
-/// - macOS: `~/Library/Caches/dory/dory_{max_log_n}.urs`
-/// - Windows: `{FOLDERID_LocalAppData}\dory\dory_{max_log_n}.urs`
+/// With `disk-persistence`, BN254 uses `dory_{max_log_n}.urs` and BLS12-381 uses
+/// `dory_bls12_381_{max_log_n}.urs`. A curve whose [`PairingCurve::URS_TAG`] is
+/// `Some(tag)` uses `dory_{tag}_{max_log_n}.urs`. The directory depends on the OS.
+///
+/// - Linux uses `~/.cache/dory/`.
+/// - macOS uses `~/Library/Caches/dory/`.
+/// - Windows uses `{FOLDERID_LocalAppData}\dory\`.
 ///
 /// # Parameters
 /// - `max_log_n`: Maximum log₂ of polynomial size
@@ -148,7 +163,7 @@ pub use setup::{ProverSetup, VerifierSetup};
 /// `(ProverSetup, VerifierSetup)` - Setup parameters for proving and verification
 ///
 /// # Performance
-/// To enable prepared point caching (~20-30% speedup), use the `cache` feature and call
+/// Enable `prepared-cache` and call the curve's
 /// `init_cache(&prover_setup.g1_vec, &prover_setup.g2_vec)` after setup.
 ///
 /// # Panics

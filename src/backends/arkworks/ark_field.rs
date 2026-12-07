@@ -1,9 +1,5 @@
-#![allow(missing_docs)]
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::missing_panics_doc)]
-
+use super::engine::Fr;
 use crate::primitives::arithmetic::Field;
-use ark_bn254::Fr;
 use ark_ff::{Field as ArkField, UniformRand, Zero as ArkZero};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::ops::{Add, Mul, Neg, Sub};
@@ -54,10 +50,11 @@ impl Field for ArkFr {
     }
 
     fn from_i64(val: i64) -> Self {
+        let magnitude = Fr::from(val.unsigned_abs());
         if val >= 0 {
-            ArkFr(Fr::from(val as u64))
+            ArkFr(magnitude)
         } else {
-            ArkFr(-Fr::from((-val) as u64))
+            ArkFr(-magnitude)
         }
     }
 }

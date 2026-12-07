@@ -1,22 +1,23 @@
-use dory_pcs::backends::arkworks::{ArkG1, ArkG2, ArkGT, BN254};
+use crate::backend::{ArkG1, ArkG2, ArkGT};
+use crate::Curve;
 use dory_pcs::primitives::arithmetic::{Group, PairingCurve};
 
-#[cfg(feature = "cache")]
-use dory_pcs::backends::arkworks::ark_cache;
+#[cfg(feature = "prepared-cache")]
+use crate::backend::ark_cache;
 
 /// Serializes the tests that write the global prepared-point cache, so
 /// their assertions hold when tests share a process (`cargo test`).
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 static CACHE_WRITERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 fn lock_cache() -> std::sync::MutexGuard<'static, ()> {
     CACHE_WRITERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 fn random_points(n: usize) -> (Vec<ArkG1>, Vec<ArkG2>) {
     (
         (0..n).map(|_| ArkG1::random()).collect(),
@@ -25,9 +26,9 @@ fn random_points(n: usize) -> (Vec<ArkG1>, Vec<ArkG2>) {
 }
 
 /// Fills the cache with `g1`/`g2` and returns a snapshot of it. Other tests
-/// in this binary may invalidate the cache concurrently (for example through
-/// `setup()`), so retry until the snapshot is ours.
-#[cfg(feature = "cache")]
+/// in this binary may replace or invalidate the cache concurrently, so retry
+/// until the snapshot is ours.
+#[cfg(feature = "prepared-cache")]
 fn cache_of(g1: &[ArkG1], g2: &[ArkG2]) -> std::sync::Arc<ark_cache::PreparedCache> {
     loop {
         ark_cache::init_cache(g1, g2);
@@ -39,11 +40,11 @@ fn cache_of(g1: &[ArkG1], g2: &[ArkG2]) -> std::sync::Arc<ark_cache::PreparedCac
     }
 }
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 fn pair_naive(ps: &[ArkG1], qs: &[ArkG2]) -> ArkGT {
     ps.iter()
         .zip(qs)
-        .fold(ArkGT::identity(), |acc, (p, q)| acc.add(&BN254::pair(p, q)))
+        .fold(ArkGT::identity(), |acc, (p, q)| acc.add(&Curve::pair(p, q)))
 }
 
 #[test]
@@ -53,11 +54,11 @@ fn multi_pair_correctness() {
     let ps: Vec<ArkG1> = (0..n).map(|_| ArkG1::random()).collect();
     let qs: Vec<ArkG2> = (0..n).map(|_| ArkG2::random()).collect();
 
-    let result = BN254::multi_pair(&ps, &qs);
+    let result = Curve::multi_pair(&ps, &qs);
 
     let mut expected = ArkGT::identity();
     for (p, q) in ps.iter().zip(qs.iter()) {
-        expected = expected.add(&BN254::pair(p, q));
+        expected = expected.add(&Curve::pair(p, q));
     }
 
     assert_eq!(result, expected);
@@ -68,7 +69,7 @@ fn multi_pair_empty() {
     let empty_g1: Vec<ArkG1> = vec![];
     let empty_g2: Vec<ArkG2> = vec![];
 
-    let result = BN254::multi_pair(&empty_g1, &empty_g2);
+    let result = Curve::multi_pair(&empty_g1, &empty_g2);
     assert_eq!(result, ArkGT::identity());
 }
 
@@ -78,10 +79,10 @@ fn multi_pair_length_mismatch() {
     let ps: Vec<ArkG1> = (0..5).map(|_| ArkG1::random()).collect();
     let qs: Vec<ArkG2> = (0..3).map(|_| ArkG2::random()).collect();
 
-    BN254::multi_pair(&ps, &qs);
+    Curve::multi_pair(&ps, &qs);
 }
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn cache_initialization() {
     let _guard = lock_cache();
@@ -96,7 +97,7 @@ fn cache_initialization() {
     assert_eq!(cache.g2_len(), 10);
 }
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn cache_smart_reinit() {
     let _guard = lock_cache();
@@ -123,7 +124,7 @@ fn cache_smart_reinit() {
     assert_eq!(cache.g2_len(), 20);
 }
 
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn multi_pair_with_cache_optimization() {
     let _guard = lock_cache();
@@ -139,11 +140,11 @@ fn multi_pair_with_cache_optimization() {
     let ps = &g1_vec[0..10];
     let qs = &g2_vec[0..10];
 
-    let result = BN254::multi_pair(ps, qs);
+    let result = Curve::multi_pair(ps, qs);
 
     let mut expected = ArkGT::identity();
     for (p, q) in ps.iter().zip(qs.iter()) {
-        expected = expected.add(&BN254::pair(p, q));
+        expected = expected.add(&Curve::pair(p, q));
     }
 
     assert_eq!(result, expected);
@@ -151,7 +152,7 @@ fn multi_pair_with_cache_optimization() {
 
 /// A cache built from other points must not change setup pairings, whether
 /// the caller's points are shorter or longer than the cache.
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn foreign_cache_falls_back() {
     let _guard = lock_cache();
@@ -161,43 +162,52 @@ fn foreign_cache_falls_back() {
     for n in [10, 30] {
         let (ps, qs) = random_points(n);
         let expected = pair_naive(&ps, &qs);
-        assert_eq!(BN254::multi_pair_g2_setup(&ps, &qs), expected, "n={n}");
-        assert_eq!(BN254::multi_pair_g1_setup(&ps, &qs), expected, "n={n}");
+        assert_eq!(Curve::multi_pair_g2_setup(&ps, &qs), expected, "n={n}");
+        assert_eq!(Curve::multi_pair_g1_setup(&ps, &qs), expected, "n={n}");
     }
 }
 
 /// Setup pairings on prefixes of the cached points take the cache-hit path
 /// and agree with a naive pairing.
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn cache_hit_matches_naive_pairing() {
-    let _guard = lock_cache();
-    let n = 16;
-    let (cached_g1, cached_g2) = random_points(n);
-    let cache = cache_of(&cached_g1, &cached_g2);
-
-    for k in [1, n / 2, n] {
-        let (ps, qs) = random_points(k);
-        let (setup_g1, setup_g2) = (&cached_g1[..k], &cached_g2[..k]);
-        assert!(cache.g1_prepared_for(setup_g1).is_some(), "k={k}");
-        assert!(cache.g2_prepared_for(setup_g2).is_some(), "k={k}");
-        assert_eq!(
-            BN254::multi_pair_g2_setup(&ps, setup_g2),
-            pair_naive(&ps, setup_g2),
-            "g2 k={k}"
-        );
-        assert_eq!(
-            BN254::multi_pair_g1_setup(setup_g1, &qs),
-            pair_naive(setup_g1, &qs),
-            "g1 k={k}"
-        );
+    if !super::in_isolated_test(concat!(module_path!(), "::cache_hit_matches_naive_pairing")) {
+        return;
     }
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap()
+        .install(|| {
+            let n = 65;
+            let (cached_g1, cached_g2) = random_points(n);
+            let cache = cache_of(&cached_g1, &cached_g2);
+
+            // With four workers, 65 pairs span two full chunks and a tail.
+            for k in [1, 8, 16, n] {
+                let (ps, qs) = random_points(k);
+                let (setup_g1, setup_g2) = (&cached_g1[..k], &cached_g2[..k]);
+                assert!(cache.g1_prepared_for(setup_g1).is_some(), "k={k}");
+                assert!(cache.g2_prepared_for(setup_g2).is_some(), "k={k}");
+                assert_eq!(
+                    Curve::multi_pair_g2_setup(&ps, setup_g2),
+                    pair_naive(&ps, setup_g2),
+                    "g2 k={k}"
+                );
+                assert_eq!(
+                    Curve::multi_pair_g1_setup(setup_g1, &qs),
+                    pair_naive(setup_g1, &qs),
+                    "g1 k={k}"
+                );
+            }
+        });
 }
 
 /// Points drawn from the cached set but not as a prefix (an offset slice, or
 /// a prefix with its last point changed) miss the cache and still pair
 /// correctly.
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn non_prefix_points_fall_back() {
     let _guard = lock_cache();
@@ -218,18 +228,18 @@ fn non_prefix_points_fall_back() {
         assert!(cache.g1_prepared_for(setup_g1).is_none());
         assert!(cache.g2_prepared_for(setup_g2).is_none());
         assert_eq!(
-            BN254::multi_pair_g2_setup(&ps, setup_g2),
+            Curve::multi_pair_g2_setup(&ps, setup_g2),
             pair_naive(&ps, setup_g2)
         );
         assert_eq!(
-            BN254::multi_pair_g1_setup(setup_g1, &qs),
+            Curve::multi_pair_g1_setup(setup_g1, &qs),
             pair_naive(setup_g1, &qs)
         );
     }
 }
 
 /// Re-initializing with other points of no larger size replaces the cache.
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn reinit_with_other_points_replaces() {
     let _guard = lock_cache();
@@ -246,8 +256,26 @@ fn reinit_with_other_points_replaces() {
     assert!(cache.g2_prepared_for(&large_g2).is_none());
 }
 
+/// Saving a setup to disk leaves the prepared-point cache in place.
+#[cfg(all(feature = "prepared-cache", feature = "disk-persistence"))]
+#[test]
+fn save_setup_keeps_prepared_cache() {
+    if !super::in_isolated_test(concat!(module_path!(), "::save_setup_keeps_prepared_cache")) {
+        return;
+    }
+    let prover = super::test_setup(4);
+    let verifier = prover.to_verifier_setup();
+    ark_cache::init_cache(&prover.g1_vec, &prover.g2_vec);
+
+    dory_pcs::setup::save_setup::<Curve>(&prover, &verifier, 4);
+
+    let cache = ark_cache::get_prepared_cache().unwrap();
+    assert!(cache.g1_prepared_for(&prover.g1_vec).is_some());
+    assert!(cache.g2_prepared_for(&prover.g2_vec).is_some());
+}
+
 /// A proof verifies after the cache was filled with another setup's points.
-#[cfg(feature = "cache")]
+#[cfg(feature = "prepared-cache")]
 #[test]
 fn proof_verifies_after_foreign_cache() {
     let mut prover_rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(42);
@@ -264,9 +292,9 @@ fn proof_verifies_after_foreign_cache() {
     let poly = random_polynomial(1 << (nu + sigma));
     let point = random_point(nu + sigma);
     let (commitment, row_commitments, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup, &mut prover_rng)
         .unwrap();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         row_commitments,
@@ -278,7 +306,7 @@ fn proof_verifies_after_foreign_cache() {
         &mut prover_rng,
     )
     .unwrap();
-    verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         poly.evaluate(&point),
         &point,

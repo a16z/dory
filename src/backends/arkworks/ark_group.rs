@@ -1,12 +1,7 @@
-//! Group implementations for BN254 curve (G1, G2, GT)
-
-#![allow(missing_docs)]
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::missing_panics_doc)]
-
 use super::ark_field::ArkFr;
+use super::engine::{Fq12, Fr, G1Affine, G1Projective, G2Affine, G2Projective};
+use super::Engine;
 use crate::primitives::arithmetic::{DoryRoutines, Group};
-use ark_bn254::{Bn254, Fq12, G1Affine, G1Projective, G2Affine, G2Projective};
 use ark_ec::pairing::{Pairing, PairingOutput};
 use ark_ec::{CurveGroup, VariableBaseMSM};
 use ark_ff::{
@@ -16,17 +11,17 @@ use ark_ff::{
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::ops::{Add, Mul, Neg, Sub};
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Debug, CanonicalSerialize, CanonicalDeserialize)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug, CanonicalSerialize)]
 #[repr(transparent)]
 pub struct ArkG1(pub G1Projective);
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Debug, CanonicalSerialize, CanonicalDeserialize)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug, CanonicalSerialize)]
 #[repr(transparent)]
 pub struct ArkG2(pub G2Projective);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, CanonicalSerialize, CanonicalDeserialize)]
 #[repr(transparent)]
-pub struct ArkGT(pub PairingOutput<Bn254>);
+pub struct ArkGT(pub PairingOutput<Engine>);
 
 impl Default for ArkGT {
     fn default() -> Self {
@@ -202,7 +197,7 @@ impl Group for ArkGT {
     }
 
     fn random() -> Self {
-        ArkGT(Bn254::pairing(
+        ArkGT(Engine::pairing(
             G1Affine::rand(&mut rand_core::OsRng),
             G2Affine::rand(&mut rand_core::OsRng),
         ))
@@ -259,22 +254,25 @@ impl<'a> Mul<&'a ArkGT> for ArkFr {
 }
 
 /// wNAF width for [`gt_multi_exp`]. Digits are odd in (−2^(W−1), 2^(W−1)), so
-/// each base gets a table of 2^(W−2) odd powers; W = 5 minimises table cost
-/// plus the ~254/(W+1) table multiplications per 254-bit exponent.
+/// each base gets a table of 2^(W−2) odd powers. Width 5 balances table
+/// construction against the number of table multiplications.
 const GT_WNAF_WINDOW: usize = 5;
 const GT_WNAF_TABLE_LEN: usize = 1 << (GT_WNAF_WINDOW - 2);
 
 /// Bases per independent chain when [`gt_multi_exp`] is split across threads;
-/// every chain repeats the ~254 shared squarings.
+/// every chain repeats the shared squarings.
 #[cfg(feature = "parallel")]
 const GT_MSM_MIN_CHUNK: usize = 8;
 
 /// Π t_i^{k_i} by interleaved wNAF multi-exponentiation: all terms share one
 /// chain of cyclotomic squarings.
 ///
-/// Cyclotomic squaring and conjugation-as-inverse are valid only in the
-/// cyclotomic subgroup of Fq12, which contains GT. `ArkGT` values are pairing
-/// outputs, products of them, or subgroup-checked on deserialization.
+/// For both degree-12 pairing curves, the order of GT divides
+/// Φ₁₂(q) = q⁴ − q² + 1, the order of the cyclotomic subgroup of Fq12.
+/// Arkworks' Fp12 cyclotomic square applies in that subgroup. Conjugation
+/// raises to q⁶, which is −1 modulo Φ₁₂(q) because Φ₁₂(q) divides q⁶ + 1.
+/// Pairing outputs, their products, and subgroup-checked deserialized values
+/// all satisfy this precondition.
 pub(crate) fn gt_multi_exp(ts: &[ArkGT], ks: &[ArkFr]) -> ArkGT {
     assert_eq!(ts.len(), ks.len(), "gt_msm requires equal length vectors");
 
@@ -319,6 +317,8 @@ fn gt_multi_exp_serial(ts: &[ArkGT], ks: &[ArkFr]) -> ArkGT {
         .collect();
 
     let len = digits.iter().map(Vec::len).max().unwrap_or(0);
+    // wNAF can carry into one position above the scalar's most significant bit.
+    debug_assert!(len <= Fr::MODULUS_BIT_SIZE as usize + 1);
     let mut acc = Fq12::one();
     for j in (0..len).rev() {
         acc.cyclotomic_square_in_place();
@@ -383,7 +383,7 @@ impl DoryRoutines<ArkG1> for G1Routines {
             let bases_proj: Vec<G1Projective> = bases.iter().map(|b| b.0).collect();
             G1Projective::normalize_batch(&bases_proj)
         };
-        let scalars_fr: Vec<ark_bn254::Fr> = scalars.iter().map(|s| s.0).collect();
+        let scalars_fr: Vec<Fr> = scalars.iter().map(|s| s.0).collect();
 
         ArkG1(G1Projective::msm(&bases_affine, &scalars_fr).expect("MSM failed"))
     }
@@ -461,7 +461,7 @@ impl DoryRoutines<ArkG2> for G2Routines {
             let bases_proj: Vec<G2Projective> = bases.iter().map(|b| b.0).collect();
             G2Projective::normalize_batch(&bases_proj)
         };
-        let scalars_fr: Vec<ark_bn254::Fr> = scalars.iter().map(|s| s.0).collect();
+        let scalars_fr: Vec<Fr> = scalars.iter().map(|s| s.0).collect();
 
         ArkG2(G2Projective::msm(&bases_affine, &scalars_fr).expect("MSM failed"))
     }

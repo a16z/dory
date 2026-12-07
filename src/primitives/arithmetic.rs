@@ -70,6 +70,14 @@ pub trait PairingCurve: Clone {
     type G2: Group;
     type GT: Group; // Multiplicative subgroup F^* of the extension field
 
+    /// Optional curve tag distinguishing disk setup filenames (`dory_<tag>_<max_log_n>.urs`)
+    /// from the legacy untagged path (`dory_<max_log_n>.urs`).
+    ///
+    /// Tags must be non-empty ASCII lowercase (`[a-z0-9_]+`) and unique across curves
+    /// so setups from different curves never collide on case-insensitive filesystems or
+    /// escape the cache directory.
+    const URS_TAG: Option<&'static str> = None;
+
     /// e : G1 × G2 → GT
     fn pair(p: &Self::G1, q: &Self::G2) -> Self::GT;
 

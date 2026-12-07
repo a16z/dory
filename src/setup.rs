@@ -194,7 +194,12 @@ impl<E: PairingCurve> ProverSetup<E> {
     }
 }
 
-/// Get the full path to the setup file for a given max_log_n
+/// Get the full path to the setup file for a curve and size
+///
+/// A curve with [`PairingCurve::URS_TAG`] set to `Some(tag)` uses
+/// `dory_{tag}_{max_log_n}.urs`, so BLS12-381 uses
+/// `dory_bls12_381_{max_log_n}.urs`. Curves without a tag, including BN254,
+/// use the legacy `dory_{max_log_n}.urs` path.
 ///
 /// Determines the appropriate storage directory based on the OS:
 /// - Linux: `~/.cache/dory/`
@@ -203,7 +208,7 @@ impl<E: PairingCurve> ProverSetup<E> {
 ///
 /// Note: Detects OS at runtime by checking environment variables then chooses XDG cache directory for persistent storage.
 #[cfg(all(feature = "disk-persistence", not(target_arch = "wasm32")))]
-fn get_storage_path(max_log_n: usize) -> Option<PathBuf> {
+fn get_storage_path<E: PairingCurve>(max_log_n: usize) -> Option<PathBuf> {
     let cache_directory = {
         // Check for Windows first (LOCALAPPDATA is Windows-specific)
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -234,7 +239,20 @@ fn get_storage_path(max_log_n: usize) -> Option<PathBuf> {
 
     cache_directory.map(|mut path| {
         path.push("dory");
-        path.push(format!("dory_{max_log_n}.urs"));
+        let filename = match E::URS_TAG {
+            Some(tag) => {
+                assert!(
+                    !tag.is_empty()
+                        && tag
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+                    "PairingCurve::URS_TAG must be non-empty ASCII [a-z0-9_]+, got {tag:?}"
+                );
+                format!("dory_{tag}_{max_log_n}.urs")
+            }
+            None => format!("dory_{max_log_n}.urs"),
+        };
+        path.push(filename);
         path
     })
 }
@@ -391,7 +409,8 @@ pub fn save_setup<E: PairingCurve>(
     ProverSetup<E>: DorySerialize,
     VerifierSetup<E>: DorySerialize,
 {
-    let storage_path = get_storage_path(max_log_n).expect("Failed to determine storage directory");
+    let storage_path =
+        get_storage_path::<E>(max_log_n).expect("Failed to determine storage directory");
 
     tracing::info!("Saving setup to {}", storage_path.display());
 
@@ -399,9 +418,6 @@ pub fn save_setup<E: PairingCurve>(
     temp.rename_to(&storage_path)
         .unwrap_or_else(|e| panic!("Failed to replace setup file: {e}"));
     sync_parent_dir(&storage_path);
-
-    #[cfg(feature = "cache")]
-    crate::backends::arkworks::invalidate_cache();
 
     tracing::info!("Successfully saved setup to disk");
 }
@@ -425,7 +441,8 @@ where
     ProverSetup<E>: DorySerialize,
     VerifierSetup<E>: DorySerialize,
 {
-    let storage_path = get_storage_path(max_log_n).expect("Failed to determine storage directory");
+    let storage_path =
+        get_storage_path::<E>(max_log_n).expect("Failed to determine storage directory");
     let mut temp = write_temp_setup(prover, verifier, &storage_path);
 
     // A hard link publishes the complete file, and fails if the file exists.
@@ -447,8 +464,6 @@ where
     if created {
         sync_parent_dir(&storage_path);
         tracing::info!("Saved setup to {}", storage_path.display());
-        #[cfg(feature = "cache")]
-        crate::backends::arkworks::invalidate_cache();
     }
 
     created
@@ -472,7 +487,7 @@ where
     ProverSetup<E>: DoryDeserialize,
     VerifierSetup<E>: DoryDeserialize,
 {
-    let storage_path = get_storage_path(max_log_n).ok_or_else(|| {
+    let storage_path = get_storage_path::<E>(max_log_n).ok_or_else(|| {
         crate::DoryError::InvalidURS("Failed to determine storage directory".to_string())
     })?;
 
