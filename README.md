@@ -25,21 +25,21 @@ Add `dory-pcs` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-dory-pcs = "0.5"
+dory-pcs = "0.6"
 ```
 
 Or with specific features:
 
 ```toml
 [dependencies]
-dory-pcs = { version = "0.5", features = ["backends", "disk-persistence"] }
+dory-pcs = { version = "0.6", features = ["backends", "disk-persistence"] }
 ```
 
 For maximum performance with all optimizations:
 
 ```toml
 [dependencies]
-dory-pcs = { version = "0.5", features = ["backends", "cache", "parallel", "disk-persistence"] }
+dory-pcs = { version = "0.6", features = ["backends", "cache", "parallel", "disk-persistence"] }
 ```
 
 ## Architecture
